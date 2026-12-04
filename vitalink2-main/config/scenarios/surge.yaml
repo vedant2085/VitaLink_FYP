@@ -1,0 +1,5 @@
+# Scenario override: SURGE hospital background load
+hospitals_config:
+  load_scenario: "SURGE"
+incidents:
+  lambda_per_hour: 6.5

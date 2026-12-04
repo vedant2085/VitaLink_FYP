@@ -1,0 +1,157 @@
+# VitaLink v2 Default Configuration
+# Units: all durations/times in seconds (s), speeds in km/h, rates per hour (/h).
+# Items marked ASSUMPTION or VERIFY are modelling choices to review before final reporting.
+
+seed: 42
+
+simulation:
+  duration_s: 86400.0        # 24 hours simulated time (72h = 259200.0)
+  resolution_s: 1.0          # SimPy second resolution
+  run_id: "default"
+
+region:
+  name: "Silchar, Assam, India"
+  osm_place: "Silchar, Cachar, Assam, India"
+  graph_cache_path: "data/cached/silchar_drive.graphml"
+  default_speed_kmh: 30.0    # ASSUMPTION: fallback urban/semi-urban speed when OSM maxspeed missing
+
+traffic:
+  # ASSUMPTION: piecewise hourly multiplier over base free-flow travel time
+  time_of_day_multipliers:
+    "00-06": 0.90
+    "06-09": 1.15
+    "09-12": 1.35
+    "12-16": 1.25
+    "16-20": 1.45
+    "20-24": 1.05
+  disruption_prob_per_hour: 0.05   # ASSUMPTION
+  disruption_multiplier_min: 1.5
+  disruption_multiplier_max: 2.5
+
+protocol:
+  response_window_s: 30.0                 # W: 30 s
+  response_window_extension_factor: 0.5   # C1: extend once by W/2
+  hold_duration_s: 600.0                  # H: 10 min initial hold
+  hold_eta_buffer_s: 180.0                # 3 min buffer added to ETA on confirm
+  candidate_radius_s: 1800.0              # T_max: 30 min travel time
+  expanded_radius_factor: 1.5             # C3/T4: widen radius once
+  update_interval_s: 60.0                 # U: 60 s en-route update
+  reroute_threshold_s: 180.0              # delta: 3 min improvement required to re-route (T1)
+  low_confidence_threshold: 0.6           # Conservative severity upgrade below 0.6 (P4)
+  hospital_reliability: 0.9               # Default reliability (sweep 0.6 to 1.0)
+  p_loss: 0.02                            # Message loss probability (sweep 0.0 to 0.2)
+  conditional_wait_max_s: 900.0           # X: 15 min max wait for CONDITIONAL response
+  stable_extra_distance_cap_s: 600.0      # +10 min over nearest hospital for STABLE
+  reroute_penalty_s: 600.0                # ASSUMPTION: expected penalty if hospital fails on arrival
+  moderate_load_penalty_weight_s: 120.0   # ASSUMPTION: load penalty weight for MODERATE
+  critical_stabilise_first_limit_s: 2400.0  # ASSUMPTION, VERIFY clinically (T3)
+  rate_limit_min_interval_s: 5.0          # S4: minimum interval between requests per ambulance
+  overbooking_factor: 1.0                 # R8: 1.0 = strict holds (no overbooking)
+  sweeper_interval_s: 10.0                # R7: periodic hold expiry sweep interval
+
+incidents:
+  lambda_per_hour: 3.0       # ASSUMPTION, VERIFY with local EMS statistics
+  # ASSUMPTION, VERIFY with literature or local data
+  condition_distribution:
+    CARDIAC: 0.20
+    STROKE: 0.15
+    TRAUMA: 0.25
+    RESPIRATORY: 0.20
+    MINOR: 0.20
+
+ambulances:
+  count: 10                  # N between 5 and 20
+  scene_time_mean_s: 420.0   # ASSUMPTION: 7 min mean scene time
+  scene_time_std_s: 120.0
+  loading_time_mean_s: 180.0 # ASSUMPTION: 3 min mean loading time
+  loading_time_std_s: 60.0
+
+hospitals_config:
+  load_scenario: "NORMAL"    # LOW | NORMAL | HIGH | SURGE
+  background_arrival_rates_per_hour:
+    LOW: 1.5
+    NORMAL: 3.0
+    HIGH: 5.0
+    SURGE: 8.0
+  los_lognormal_mu: 8.5      # ASSUMPTION: lognormal length-of-stay parameter (seconds)
+  los_lognormal_sigma: 0.6
+  turnover_time_s: 300.0     # ASSUMPTION: 5 min room/unit turnover after discharge
+
+# ASSUMPTION, VERIFY: Synthetic placeholder hospitals in Silchar region.
+# Exact coordinates, capabilities, and bed counts must be checked in Step 2/4.
+hospitals:
+  - id: "H1"
+    name: "Silchar Medical College & Hospital (Synthetic)"
+    lat: 24.7745
+    lon: 92.7963
+    reliability: 0.90
+    response_delay_mean_s: 4.0
+    response_delay_std_s: 1.5
+    door_to_treatment_s: 300.0
+    status: "OPEN"
+    total_resources:
+      ICU_BED: 14
+      VENTILATOR: 10
+      CATH_LAB: 2
+      CT_SCANNER: 2
+      OPERATING_THEATRE: 4
+      TRAUMA_BAY: 4
+      CARDIOLOGIST_ON_CALL: 2
+      NEUROLOGIST_ON_CALL: 2
+      GENERAL_ER_BED: 20
+
+  - id: "H2"
+    name: "Civil Hospital Silchar (Synthetic)"
+    lat: 24.8270
+    lon: 92.7979
+    reliability: 0.90
+    response_delay_mean_s: 5.0
+    response_delay_std_s: 2.0
+    door_to_treatment_s: 360.0
+    status: "OPEN"
+    total_resources:
+      ICU_BED: 4
+      VENTILATOR: 3
+      OPERATING_THEATRE: 2
+      TRAUMA_BAY: 2
+      GENERAL_ER_BED: 14
+
+  - id: "H3"
+    name: "Valley Hospital & Research Centre (Synthetic)"
+    lat: 24.8115
+    lon: 92.7850
+    reliability: 0.90
+    response_delay_mean_s: 4.5
+    response_delay_std_s: 1.5
+    door_to_treatment_s: 300.0
+    status: "OPEN"
+    total_resources:
+      ICU_BED: 6
+      VENTILATOR: 5
+      CATH_LAB: 1
+      CT_SCANNER: 1
+      CARDIOLOGIST_ON_CALL: 1
+      GENERAL_ER_BED: 10
+
+  - id: "H4"
+    name: "Green Heals Hospital Silchar (Synthetic)"
+    lat: 24.8195
+    lon: 92.8050
+    reliability: 0.90
+    response_delay_mean_s: 4.0
+    response_delay_std_s: 1.5
+    door_to_treatment_s: 320.0
+    status: "OPEN"
+    total_resources:
+      ICU_BED: 5
+      VENTILATOR: 4
+      CT_SCANNER: 1
+      OPERATING_THEATRE: 2
+      TRAUMA_BAY: 2
+      NEUROLOGIST_ON_CALL: 1
+      GENERAL_ER_BED: 10
+
+logging:
+  backend: "sqlite"
+  db_path: "data/processed/events.db"
+  check_invariants_every_event: true

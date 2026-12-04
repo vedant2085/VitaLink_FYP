@@ -1,0 +1,5 @@
+# Scenario override: LOW hospital background load
+hospitals_config:
+  load_scenario: "LOW"
+incidents:
+  lambda_per_hour: 2.0
