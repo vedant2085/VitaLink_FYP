@@ -14,6 +14,15 @@ from src.protocol.messages import HospitalStatus, Location, ResourceType
 from src.sim.routing import RoadRoutingService
 
 
+def limit_hospital_candidates(
+    candidates: list[tuple[HospitalAgent, float]],
+    max_candidates: int | None,
+) -> list[tuple[HospitalAgent, float]]:
+    """Keep the nearest eligible hospitals, using hospital id for deterministic ties."""
+    ranked = sorted(candidates, key=lambda item: (item[1], item[0].id))
+    return ranked if max_candidates is None else ranked[:max_candidates]
+
+
 def select_b0_nearest(
     origin: Location,
     hospitals: list[HospitalAgent],
@@ -21,12 +30,11 @@ def select_b0_nearest(
     now: float,
     *,
     excluded_hospital_ids: set[str] | None = None,
+    max_candidates: int | None = None,
 ) -> tuple[HospitalAgent | None, float]:
     """B0: Select the nearest non-closed hospital by current road travel time."""
     excluded = excluded_hospital_ids or set()
-    best_hosp: HospitalAgent | None = None
-    best_time = math.inf
-
+    candidates: list[tuple[HospitalAgent, float]] = []
     for hosp in sorted(hospitals, key=lambda h: h.id):
         if hosp.id in excluded:
             continue
@@ -35,11 +43,9 @@ def select_b0_nearest(
         tt = routing.travel_time(origin, hosp.location, now)
         if math.isinf(tt):
             continue
-        if tt < best_time:  # strict '<': ties keep the first hospital in id order
-            best_hosp = hosp
-            best_time = tt
-
-    return best_hosp, best_time
+        candidates.append((hosp, tt))
+    limited = limit_hospital_candidates(candidates, max_candidates)
+    return limited[0] if limited else (None, math.inf)
 
 
 def select_b1_capable(
@@ -50,12 +56,11 @@ def select_b1_capable(
     required_resources: list[ResourceType],
     *,
     excluded_hospital_ids: set[str] | None = None,
+    max_candidates: int | None = None,
 ) -> tuple[HospitalAgent | None, float]:
     """B1: Select nearest non-closed hospital owning all required capabilities (static knowledge)."""
     excluded = excluded_hospital_ids or set()
-    best_hosp: HospitalAgent | None = None
-    best_time = math.inf
-
+    candidates: list[tuple[HospitalAgent, float]] = []
     for hosp in sorted(hospitals, key=lambda h: h.id):
         if hosp.id in excluded:
             continue
@@ -66,11 +71,9 @@ def select_b1_capable(
         tt = routing.travel_time(origin, hosp.location, now)
         if math.isinf(tt):
             continue
-        if tt < best_time:  # strict '<': ties keep the first hospital in id order
-            best_hosp = hosp
-            best_time = tt
-
-    return best_hosp, best_time
+        candidates.append((hosp, tt))
+    limited = limit_hospital_candidates(candidates, max_candidates)
+    return limited[0] if limited else (None, math.inf)
 
 
 def select_b2_live_available(
@@ -81,12 +84,11 @@ def select_b2_live_available(
     required_resources: list[ResourceType],
     *,
     excluded_hospital_ids: set[str] | None = None,
+    max_candidates: int | None = None,
 ) -> tuple[HospitalAgent | None, float]:
     """B2: Select nearest OPEN hospital with live availability right now, without reservations."""
     excluded = excluded_hospital_ids or set()
-    best_hosp: HospitalAgent | None = None
-    best_time = math.inf
-
+    candidates: list[tuple[HospitalAgent, float]] = []
     for hosp in sorted(hospitals, key=lambda h: h.id):
         if hosp.id in excluded:
             continue
@@ -95,11 +97,9 @@ def select_b2_live_available(
         tt = routing.travel_time(origin, hosp.location, now)
         if math.isinf(tt):
             continue
-        if tt < best_time:  # strict '<': ties keep the first hospital in id order
-            best_hosp = hosp
-            best_time = tt
-
-    return best_hosp, best_time
+        candidates.append((hosp, tt))
+    limited = limit_hospital_candidates(candidates, max_candidates)
+    return limited[0] if limited else (None, math.inf)
 
 
 def select_nearest_ed(
@@ -109,12 +109,11 @@ def select_nearest_ed(
     now: float,
     *,
     excluded_hospital_ids: set[str] | None = None,
+    max_candidates: int | None = None,
 ) -> tuple[HospitalAgent | None, float]:
     """Safety floor / emergency ED fallback: nearest OPEN hospital with GENERAL_ER_BED."""
     excluded = excluded_hospital_ids or set()
-    best_hosp: HospitalAgent | None = None
-    best_time = math.inf
-
+    candidates: list[tuple[HospitalAgent, float]] = []
     for hosp in sorted(hospitals, key=lambda h: h.id):
         if hosp.id in excluded:
             continue
@@ -125,10 +124,16 @@ def select_nearest_ed(
         tt = routing.travel_time(origin, hosp.location, now)
         if math.isinf(tt):
             continue
-        if tt < best_time:  # strict '<': ties keep the first hospital in id order
-            best_hosp = hosp
-            best_time = tt
+        candidates.append((hosp, tt))
 
-    if best_hosp is None:
-        return select_b0_nearest(origin, hospitals, routing, now, excluded_hospital_ids=excluded)
-    return best_hosp, best_time
+    limited = limit_hospital_candidates(candidates, max_candidates)
+    if limited:
+        return limited[0]
+    return select_b0_nearest(
+        origin,
+        hospitals,
+        routing,
+        now,
+        excluded_hospital_ids=excluded,
+        max_candidates=max_candidates,
+    )

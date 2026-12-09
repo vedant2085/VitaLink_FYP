@@ -1,0 +1,37 @@
+# ASSUMPTION, VERIFY: Illustrative templates derived from current synthetic defaults.
+# Replace or source these figures before interpreting results.
+T1:
+  total_resources:
+    ICU_BED: 14 # ASSUMPTION, VERIFY
+    VENTILATOR: 10 # ASSUMPTION, VERIFY
+    CATH_LAB: 2 # ASSUMPTION, VERIFY
+    CT_SCANNER: 2 # ASSUMPTION, VERIFY
+    OPERATING_THEATRE: 4 # ASSUMPTION, VERIFY
+    TRAUMA_BAY: 4 # ASSUMPTION, VERIFY
+    CARDIOLOGIST_ON_CALL: 2 # ASSUMPTION, VERIFY
+    NEUROLOGIST_ON_CALL: 2 # ASSUMPTION, VERIFY
+    GENERAL_ER_BED: 20 # ASSUMPTION, VERIFY
+  reliability: 0.90 # ASSUMPTION, VERIFY
+  response_delay_mean_s: 4.0 # ASSUMPTION, VERIFY
+  response_delay_std_s: 1.5 # ASSUMPTION, VERIFY
+  door_to_treatment_s: 300.0 # ASSUMPTION, VERIFY
+
+T2:
+  total_resources:
+    ICU_BED: 4 # ASSUMPTION, VERIFY
+    VENTILATOR: 3 # ASSUMPTION, VERIFY
+    OPERATING_THEATRE: 2 # ASSUMPTION, VERIFY
+    TRAUMA_BAY: 2 # ASSUMPTION, VERIFY
+    GENERAL_ER_BED: 14 # ASSUMPTION, VERIFY
+  reliability: 0.90 # ASSUMPTION, VERIFY
+  response_delay_mean_s: 5.0 # ASSUMPTION, VERIFY
+  response_delay_std_s: 2.0 # ASSUMPTION, VERIFY
+  door_to_treatment_s: 360.0 # ASSUMPTION, VERIFY
+
+T3:
+  total_resources:
+    GENERAL_ER_BED: 10 # ASSUMPTION, VERIFY
+  reliability: 0.90 # ASSUMPTION, VERIFY
+  response_delay_mean_s: 4.5 # ASSUMPTION, VERIFY
+  response_delay_std_s: 1.5 # ASSUMPTION, VERIFY
+  door_to_treatment_s: 300.0 # ASSUMPTION, VERIFY

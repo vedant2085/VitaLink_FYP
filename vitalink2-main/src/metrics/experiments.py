@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import math
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,12 @@ from src.metrics.collector import MetricsCollector
 from src.protocol.messages import HospitalStatus
 from src.sim.engine import SimulationEngine
 from src.sim.routing import RoadRoutingService, build_synthetic_grid_graph
-from src.sim.scenario import VitaLinkConfig, load_config
+from src.sim.scenario import (
+    HospitalScope,
+    VitaLinkConfig,
+    hospital_assumption_label,
+    load_config,
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,7 @@ class RunSpec:
     strategy: str
     seed: int
     scenario_path: str | None = None
+    city_path: str | None = None
     ambulance_count: int | None = None
     reliability: float | None = None
     response_window_s: float | None = None
@@ -48,6 +54,7 @@ class RunSpec:
     use_reliability: bool = True
     use_reservations: bool = True
     duration_s: float | None = None
+    hospital_scope: HospitalScope = "all_with_assumptions"
 
 
 def _execute_single_run(spec: RunSpec) -> dict[str, Any]:
@@ -55,6 +62,8 @@ def _execute_single_run(spec: RunSpec) -> dict[str, Any]:
         "config/default.yaml",
         scenario_path=spec.scenario_path,
         seed_override=spec.seed,
+        city_path=spec.city_path,
+        hospital_scope=spec.hospital_scope,
     )
     cfg.logging.backend = "memory"
     if spec.duration_s is not None:
@@ -106,10 +115,18 @@ def _execute_single_run(spec: RunSpec) -> dict[str, Any]:
     collector.close()
 
     return {
+        "city": "bengaluru" if spec.city_path else "silchar",
         "experiment": spec.experiment,
         "variant": spec.variant,
         "strategy": spec.strategy,
         "seed": spec.seed,
+        "hospital_scope": cfg.hospital_scope,
+        "hospitals_verified": cfg.hospital_verified_count,
+        "hospitals_total": cfg.hospital_total_count,
+        "hospital_assumption_label": hospital_assumption_label(
+            cfg.hospital_verified_count,
+            cfg.hospital_total_count,
+        ),
         "incidents_created": metrics["incidents_created"],
         "patients_treated": metrics["patients_treated"],
         "patients_unserved": metrics["patients_unserved"],
@@ -134,6 +151,8 @@ def build_experiment_specs(
     *,
     experiments: set[str] | None = None,
     duration_s: float | None = None,
+    city_path: str | None = None,
+    hospital_scope: HospitalScope = "all_with_assumptions",
 ) -> list[RunSpec]:
     """Build deterministic RunSpecs for E1–E6 across the given seeds."""
     exps = experiments or {"E1", "E2", "E3", "E4", "E5", "E6"}
@@ -252,7 +271,10 @@ def build_experiment_specs(
                     )
                 )
 
-    return specs
+    return [
+        replace(spec, city_path=city_path, hospital_scope=hospital_scope)
+        for spec in specs
+    ]
 
 
 def _mean_ci95(values: pd.Series) -> tuple[float, float]:
@@ -312,6 +334,11 @@ def generate_figures(summary_df: pd.DataFrame, fig_dir: Path) -> list[Path]:
     """Generate PNG figures for E1–E6 from summary statistics."""
     fig_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
+    assumption_label = (
+        str(summary_df["hospital_assumption_label"].iloc[0])
+        if "hospital_assumption_label" in summary_df and not summary_df.empty
+        else "Hospital tiers/capacities are UNVERIFIED ASSUMPTIONS; 0 of 0 hospitals verified."
+    )
 
     def _save_grouped_bar(exp: str, order: list[str], title: str, fname: str) -> None:
         sub = summary_df[summary_df["experiment"] == exp].copy()
@@ -339,7 +366,7 @@ def generate_figures(summary_df: pd.DataFrame, fig_dir: Path) -> list[Path]:
             ax.set_ylabel(ylabel)
             ax.grid(axis="y", alpha=0.3)
         axes[0].legend(frameon=False, fontsize=8)
-        fig.suptitle(title, fontsize=12)
+        fig.suptitle(f"{title}\n{assumption_label}", fontsize=10)
         fig.tight_layout()
         out_path = fig_dir / fname
         fig.savefig(out_path, dpi=150)
@@ -369,14 +396,28 @@ def run_experiments(
     *,
     num_seeds: int = 30,
     base_seed: int = 42,
-    out_dir: str | Path = "results",
+    out_dir: str | Path | None = None,
     experiments: set[str] | None = None,
     max_workers: int | None = None,
     duration_s: float | None = None,
+    city: str | None = None,
+    hospital_scope: HospitalScope = "all_with_assumptions",
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[Path]]:
     """Run E1–E6 across num_seeds, save raw + summary CSVs and PNG figures."""
     seeds = list(range(base_seed, base_seed + num_seeds))
-    specs = build_experiment_specs(seeds, experiments=experiments, duration_s=duration_s)
+    city_path = None if city in (None, "silchar") else f"config/cities/{city}.yaml"
+    preview_config = load_config(
+        "config/default.yaml",
+        city_path=city_path,
+        hospital_scope=hospital_scope,
+    )
+    specs = build_experiment_specs(
+        seeds,
+        experiments=experiments,
+        duration_s=duration_s,
+        city_path=city_path,
+        hospital_scope=hospital_scope,
+    )
 
     if max_workers == 1:
         records = [_execute_single_run(sp) for sp in specs]
@@ -386,8 +427,25 @@ def run_experiments(
 
     raw_df = pd.DataFrame(records)
     summary_df = summarize_with_ci(raw_df)
+    metadata = {
+        "hospital_scope": preview_config.hospital_scope,
+        "hospitals_verified": preview_config.hospital_verified_count,
+        "hospitals_total": preview_config.hospital_total_count,
+        "hospital_assumption_label": hospital_assumption_label(
+            preview_config.hospital_verified_count,
+            preview_config.hospital_total_count,
+        ),
+    }
+    for frame in (raw_df, summary_df):
+        for column, value in metadata.items():
+            frame[column] = value
 
-    out_path = Path(out_dir)
+    if out_dir is not None:
+        out_path = Path(out_dir)
+    elif city is not None:
+        out_path = Path("results") / city
+    else:
+        out_path = Path("results")
     out_path.mkdir(parents=True, exist_ok=True)
     raw_df.to_csv(out_path / "all_runs.csv", index=False)
     summary_df.to_csv(out_path / "summary_ci95.csv", index=False)
@@ -402,7 +460,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run VitaLink v2 E1-E6 experiments.")
     parser.add_argument("--seeds", type=int, default=30, help="Number of seeds per scenario (>=30).")
     parser.add_argument("--base-seed", type=int, default=42)
-    parser.add_argument("--out", type=str, default="results")
+    parser.add_argument("--out", type=str, default=None)
+    parser.add_argument("--city", choices=("silchar", "bengaluru"), default="silchar")
+    parser.add_argument(
+        "--hospital-scope",
+        choices=("all_with_assumptions", "verified_only"),
+        default="all_with_assumptions",
+    )
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument(
         "--experiments",
@@ -418,8 +482,11 @@ def main() -> None:
         out_dir=args.out,
         experiments=exp_set,
         max_workers=args.workers,
+        city=args.city,
+        hospital_scope=args.hospital_scope,
     )
-    print(f"Completed {len(summary_df)} summary rows and {len(figs)} figures in {args.out}/")
+    output_dir = args.out or f"results/{args.city}"
+    print(f"Completed {len(summary_df)} summary rows and {len(figs)} figures in {output_dir}/")
 
 
 if __name__ == "__main__":

@@ -59,6 +59,12 @@ incidents:
     RESPIRATORY: 0.20
     MINOR: 0.20
 
+vitals:
+  source: "synthetic"                 # KTAS is opt-in for the demo; MIMIC is not evaluated.
+  mimic_data_dir: "data/raw/mimic-iv-ed"
+  classifier_path: "models/mimic_iv_ed_classifier.joblib"
+  ktas_data_path: "data/raw/ktas_ed_triage.csv"
+
 ambulances:
   count: 10                  # N between 5 and 20
   scene_time_mean_s: 420.0   # ASSUMPTION: 7 min mean scene time

@@ -254,7 +254,7 @@ class Location(BaseModel):
 
 
 class VitalsReading(BaseModel):
-    """Single synthetic vitals sample (no real patient data)."""
+    """Single simulated observation; contains no patient identifiers."""
 
     model_config = ConfigDict(extra="forbid")
 

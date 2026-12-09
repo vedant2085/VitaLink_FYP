@@ -1,0 +1,5 @@
+osm_way_325436710:
+  total_resources:
+    ICU_BED:
+      value: 36
+      source: "https://www.fortishealthcare.com/location/fortis-hospital-cg-road-bangalore"

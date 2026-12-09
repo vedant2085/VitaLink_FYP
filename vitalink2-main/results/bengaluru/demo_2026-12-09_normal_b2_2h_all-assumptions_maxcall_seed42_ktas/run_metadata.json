@@ -1,0 +1,19 @@
+{
+  "city": "Bengaluru",
+  "classifier": "synthetic-trained simulation classifier",
+  "duration_hours": 2.0,
+  "hospital_assumption_label": "Hospital tiers/capacities are UNVERIFIED ASSUMPTIONS; 0 of 200 hospitals verified.",
+  "hospital_scope": "all_with_assumptions",
+  "hospitals_total": 200,
+  "hospitals_verified": 0,
+  "patient_rows_saved": false,
+  "presentation_label": "1 seed, 2 simulated hours, UNVERIFIED hospital assumptions",
+  "protocol_max_candidates": null,
+  "runtime_seconds": 99.422,
+  "scenario": "NORMAL",
+  "seed": 42,
+  "simulation_events": 2602,
+  "strategy": "B2",
+  "vitals_source": "ktas",
+  "vitals_source_label": "KTAS vitals feed the simulation; the KTAS classifier is evaluated separately."
+}

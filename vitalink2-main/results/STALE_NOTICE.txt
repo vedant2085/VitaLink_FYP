@@ -1,0 +1,6 @@
+STALE - predate bug fixes
+
+This notice applies to the legacy simulation outputs in this directory, including
+the root-level CSV summaries and figures/. Do not present these as results from
+the current code. Regenerate a city-specific experiment run before making
+performance claims.

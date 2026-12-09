@@ -6,7 +6,7 @@ import numpy as np
 import simpy
 
 from src.agents.hospital import HospitalAgent
-from src.decision.baselines import select_b1_capable, select_b2_live_available
+from src.decision.baselines import select_b0_nearest, select_b1_capable, select_b2_live_available
 from src.decision.scoring import DecisionModule
 from src.metrics.analysis import compute_metrics
 from src.metrics.collector import MetricsCollector
@@ -209,6 +209,40 @@ def test_decision_tie_breaker_and_hysteresis() -> None:
     b2, _ = select_b2_live_available(origin, list(hospitals.values()), routing, 0.0, [ResourceType.CATH_LAB])
     assert b1 is not None and b1.id == "H_MID"
     assert b2 is not None and b2.id == "H_MID"
+    collector.close()
+
+
+def test_baseline_candidate_cap_is_applied_after_eligibility() -> None:
+    cfg, collector, routing, hospitals, _, origin = _make_decision_setup()
+    cfg.protocol.max_candidates = 1
+
+    nearest, _ = select_b0_nearest(
+        origin,
+        list(hospitals.values()),
+        routing,
+        0.0,
+        max_candidates=cfg.protocol.max_candidates,
+    )
+    capable, _ = select_b1_capable(
+        origin,
+        list(hospitals.values()),
+        routing,
+        0.0,
+        [ResourceType.CATH_LAB],
+        max_candidates=cfg.protocol.max_candidates,
+    )
+    available, _ = select_b2_live_available(
+        origin,
+        list(hospitals.values()),
+        routing,
+        0.0,
+        [ResourceType.CATH_LAB],
+        max_candidates=cfg.protocol.max_candidates,
+    )
+
+    assert nearest is not None and nearest.id == "H_NEAR"
+    assert capable is not None and capable.id == "H_MID"
+    assert available is not None and available.id == "H_MID"
     collector.close()
 
 

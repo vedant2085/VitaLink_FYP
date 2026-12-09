@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 import math
 
+import numpy as np
+
+from scripts.benchmark_routing import benchmark_travel_times
 from src.metrics.analysis import compute_metrics
 from src.metrics.collector import MetricsCollector
 from src.protocol.messages import Location
@@ -45,6 +49,119 @@ def test_routing_time_of_day_disruption_and_closure() -> None:
     assert math.isinf(routing.travel_time(orig, dest, t=3600.0))
 
 
+def test_cached_travel_times_match_exact_routes_and_respect_road_changes() -> None:
+    region = RegionConfig(
+        name="Synthetic",
+        osm_place="Synthetic",
+        graph_cache_path="missing.graphml",
+        default_speed_kmh=30.0,
+    )
+    traffic = TrafficConfig(time_of_day_multipliers={"09-12": 1.5})
+    routing = RoadRoutingService(
+        region,
+        traffic,
+        graph=build_synthetic_grid_graph(rows=4, cols=4, spacing_m=500.0),
+    )
+    origin, destination = routing.node_location(1), routing.node_location(16)
+    routing.precompute_destination(16)
+
+    for source_id in (1, 2, 6, 11, 16):
+        source = routing.node_location(source_id)
+        _, exact = routing.route_and_time(source, destination, 10 * 3600.0)
+        cached = routing.travel_time(source, destination, 10 * 3600.0)
+        assert math.isclose(cached, exact, rel_tol=1e-12, abs_tol=1e-9)
+
+    path, _ = routing.route_and_time(origin, destination, 10 * 3600.0)
+    routing.add_disruption(
+        path[0],
+        path[1],
+        0,
+        multiplier=2.0,
+        start_time=0.0,
+        end_time=20 * 3600.0,
+    )
+    _, exact_disrupted = routing.route_and_time(origin, destination, 10 * 3600.0)
+    assert math.isclose(
+        routing.travel_time(origin, destination, 10 * 3600.0),
+        exact_disrupted,
+        rel_tol=1e-12,
+        abs_tol=1e-9,
+    )
+
+    routing._active_disruptions.clear()
+    for _, neighbor, key in list(routing.graph.out_edges(1, keys=True)):
+        routing.close_edge(1, neighbor, key)
+    assert math.isinf(routing.travel_time(origin, destination, 10 * 3600.0))
+
+
+def test_uniform_incident_sampling_preserves_seeded_node_draws() -> None:
+    region = RegionConfig(
+        name="Synthetic",
+        osm_place="Synthetic",
+        graph_cache_path="missing.graphml",
+        default_speed_kmh=30.0,
+    )
+    routing = RoadRoutingService(
+        region,
+        TrafficConfig(),
+        graph=build_synthetic_grid_graph(rows=3, cols=3),
+    )
+    routing.configure_incident_weights("uniform")
+    expected_rng = np.random.default_rng(42)
+    actual_rng = np.random.default_rng(42)
+    assert [
+        routing.sample_incident_location(actual_rng).node_id for _ in range(10)
+    ] == [routing.sample_node_location(expected_rng).node_id for _ in range(10)]
+
+
+def test_density_incident_weights_bias_samples_to_high_weight_nodes(tmp_path) -> None:
+    region = RegionConfig(
+        name="Synthetic",
+        osm_place="Synthetic",
+        graph_cache_path="missing.graphml",
+        default_speed_kmh=30.0,
+    )
+    routing = RoadRoutingService(
+        region,
+        TrafficConfig(),
+        graph=build_synthetic_grid_graph(rows=3, cols=3),
+    )
+    weights_path = tmp_path / "weights.csv"
+    with weights_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=["node_id", "weight"])
+        writer.writeheader()
+        for node_id in sorted(routing.graph.nodes):
+            writer.writerow({"node_id": node_id, "weight": 1000 if node_id == 1 else 1})
+
+    routing.configure_incident_weights("density", weights_path)
+    rng = np.random.default_rng(42)
+    samples = [routing.sample_incident_location(rng).node_id for _ in range(100)]
+    assert samples.count(1) > 70
+
+
+def test_routing_benchmark_reports_cached_error_and_precompute_cost() -> None:
+    region = RegionConfig(
+        name="Synthetic",
+        osm_place="Synthetic",
+        graph_cache_path="missing.graphml",
+        default_speed_kmh=30.0,
+    )
+    routing = RoadRoutingService(
+        region,
+        TrafficConfig(),
+        graph=build_synthetic_grid_graph(rows=4, cols=4),
+    )
+    result = benchmark_travel_times(
+        routing,
+        [routing.node_location(16)],
+        n_pairs=12,
+        seed=7,
+    )
+    assert result["pairs"] == 12
+    assert result["precompute_seconds"] >= 0.0
+    assert result["max_absolute_error_s"] < 1e-8
+
+
 def test_step4_24h_b0_simulation_and_metrics() -> None:
     cfg = load_config("config/default.yaml", seed_override=42)
     cfg.logging.backend = "memory"
@@ -60,6 +177,19 @@ def test_step4_24h_b0_simulation_and_metrics() -> None:
     assert metrics["critical_ttt_p90_s"] is not None
     assert 0.0 <= metrics["reroute_rate"] <= 1.0
     assert 0.0 <= metrics["gini_hospital_load"] <= 1.0
+    collector.close()
+
+
+def test_simulation_progress_reports_each_completed_simulated_hour() -> None:
+    cfg = load_config("config/default.yaml", seed_override=42)
+    cfg.simulation.duration_s = 7200.0
+    cfg.logging.backend = "memory"
+    collector = MetricsCollector(":memory:", run_id="progress-test", seed=cfg.seed)
+    progress_hours: list[float] = []
+
+    SimulationEngine(cfg, collector, strategy="B0").run(progress_hours.append)
+
+    assert progress_hours == [1.0, 2.0]
     collector.close()
 
 

@@ -1,0 +1,11 @@
+data/raw/*
+!data/raw/
+data/raw/*
+data/cached/*.graphml
+data/processed/ed_windows.parquet
+models/mimic_iv_ed_classifier.joblib
+results/mimic_iv_ed/
+cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/

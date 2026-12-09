@@ -1,1 +1,1 @@
-"""Synthetic vitals generator and criticality classifier."""
+"""Vitals sources and criticality classifiers for research simulation."""

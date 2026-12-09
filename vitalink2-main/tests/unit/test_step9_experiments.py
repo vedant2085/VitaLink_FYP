@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.metrics.experiments import run_experiments
+from src.metrics.experiments import build_experiment_specs, run_experiments
+
+
+def test_experiment_specs_carry_city_overlay() -> None:
+    specs = build_experiment_specs(
+        [42],
+        experiments={"E4"},
+        city_path="config/cities/bengaluru.yaml",
+    )
+    assert specs
+    assert all(spec.city_path == "config/cities/bengaluru.yaml" for spec in specs)
+    assert all(spec.hospital_scope == "all_with_assumptions" for spec in specs)
 
 
 def test_step9_experiments_e1_to_e6_outputs_tables_and_figures(tmp_path: Path) -> None:
@@ -16,6 +27,10 @@ def test_step9_experiments_e1_to_e6_outputs_tables_and_figures(tmp_path: Path) -
         duration_s=7200.0,
     )
     assert not raw_df.empty
+    assert set(raw_df["hospital_assumption_label"]) == {
+        "Hospital tiers/capacities are UNVERIFIED ASSUMPTIONS; 0 of 4 hospitals verified."
+    }
+    assert "hospital_assumption_label" in summary_df
     assert set(summary_df["experiment"].unique()) == {"E1", "E2", "E3", "E4", "E5", "E6"}
     assert (tmp_path / "all_runs.csv").exists()
     assert (tmp_path / "summary_ci95.csv").exists()

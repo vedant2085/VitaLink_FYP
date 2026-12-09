@@ -1,0 +1,146 @@
+target,model,training_data,true_class,predicted_class,count
+5class,Gradient Boosting (GB),real_only,KTAS 1,KTAS 1,13
+5class,Gradient Boosting (GB),real_only,KTAS 1,KTAS 2,11
+5class,Gradient Boosting (GB),real_only,KTAS 1,KTAS 3,2
+5class,Gradient Boosting (GB),real_only,KTAS 1,KTAS 4,0
+5class,Gradient Boosting (GB),real_only,KTAS 1,KTAS 5,0
+5class,Gradient Boosting (GB),real_only,KTAS 2,KTAS 1,5
+5class,Gradient Boosting (GB),real_only,KTAS 2,KTAS 2,94
+5class,Gradient Boosting (GB),real_only,KTAS 2,KTAS 3,73
+5class,Gradient Boosting (GB),real_only,KTAS 2,KTAS 4,33
+5class,Gradient Boosting (GB),real_only,KTAS 2,KTAS 5,15
+5class,Gradient Boosting (GB),real_only,KTAS 3,KTAS 1,3
+5class,Gradient Boosting (GB),real_only,KTAS 3,KTAS 2,92
+5class,Gradient Boosting (GB),real_only,KTAS 3,KTAS 3,286
+5class,Gradient Boosting (GB),real_only,KTAS 3,KTAS 4,78
+5class,Gradient Boosting (GB),real_only,KTAS 3,KTAS 5,28
+5class,Gradient Boosting (GB),real_only,KTAS 4,KTAS 1,0
+5class,Gradient Boosting (GB),real_only,KTAS 4,KTAS 2,40
+5class,Gradient Boosting (GB),real_only,KTAS 4,KTAS 3,104
+5class,Gradient Boosting (GB),real_only,KTAS 4,KTAS 4,260
+5class,Gradient Boosting (GB),real_only,KTAS 4,KTAS 5,55
+5class,Gradient Boosting (GB),real_only,KTAS 5,KTAS 1,1
+5class,Gradient Boosting (GB),real_only,KTAS 5,KTAS 2,5
+5class,Gradient Boosting (GB),real_only,KTAS 5,KTAS 3,22
+5class,Gradient Boosting (GB),real_only,KTAS 5,KTAS 4,29
+5class,Gradient Boosting (GB),real_only,KTAS 5,KTAS 5,18
+5class,XGBoost,real_only,KTAS 1,KTAS 1,13
+5class,XGBoost,real_only,KTAS 1,KTAS 2,8
+5class,XGBoost,real_only,KTAS 1,KTAS 3,3
+5class,XGBoost,real_only,KTAS 1,KTAS 4,2
+5class,XGBoost,real_only,KTAS 1,KTAS 5,0
+5class,XGBoost,real_only,KTAS 2,KTAS 1,1
+5class,XGBoost,real_only,KTAS 2,KTAS 2,79
+5class,XGBoost,real_only,KTAS 2,KTAS 3,95
+5class,XGBoost,real_only,KTAS 2,KTAS 4,44
+5class,XGBoost,real_only,KTAS 2,KTAS 5,1
+5class,XGBoost,real_only,KTAS 3,KTAS 1,1
+5class,XGBoost,real_only,KTAS 3,KTAS 2,36
+5class,XGBoost,real_only,KTAS 3,KTAS 3,362
+5class,XGBoost,real_only,KTAS 3,KTAS 4,82
+5class,XGBoost,real_only,KTAS 3,KTAS 5,6
+5class,XGBoost,real_only,KTAS 4,KTAS 1,0
+5class,XGBoost,real_only,KTAS 4,KTAS 2,22
+5class,XGBoost,real_only,KTAS 4,KTAS 3,132
+5class,XGBoost,real_only,KTAS 4,KTAS 4,294
+5class,XGBoost,real_only,KTAS 4,KTAS 5,11
+5class,XGBoost,real_only,KTAS 5,KTAS 1,1
+5class,XGBoost,real_only,KTAS 5,KTAS 2,1
+5class,XGBoost,real_only,KTAS 5,KTAS 3,34
+5class,XGBoost,real_only,KTAS 5,KTAS 4,36
+5class,XGBoost,real_only,KTAS 5,KTAS 5,3
+5class,KNN,real_only,KTAS 1,KTAS 1,6
+5class,KNN,real_only,KTAS 1,KTAS 2,7
+5class,KNN,real_only,KTAS 1,KTAS 3,9
+5class,KNN,real_only,KTAS 1,KTAS 4,4
+5class,KNN,real_only,KTAS 1,KTAS 5,0
+5class,KNN,real_only,KTAS 2,KTAS 1,2
+5class,KNN,real_only,KTAS 2,KTAS 2,52
+5class,KNN,real_only,KTAS 2,KTAS 3,107
+5class,KNN,real_only,KTAS 2,KTAS 4,57
+5class,KNN,real_only,KTAS 2,KTAS 5,2
+5class,KNN,real_only,KTAS 3,KTAS 1,0
+5class,KNN,real_only,KTAS 3,KTAS 2,31
+5class,KNN,real_only,KTAS 3,KTAS 3,338
+5class,KNN,real_only,KTAS 3,KTAS 4,111
+5class,KNN,real_only,KTAS 3,KTAS 5,7
+5class,KNN,real_only,KTAS 4,KTAS 1,0
+5class,KNN,real_only,KTAS 4,KTAS 2,18
+5class,KNN,real_only,KTAS 4,KTAS 3,117
+5class,KNN,real_only,KTAS 4,KTAS 4,314
+5class,KNN,real_only,KTAS 4,KTAS 5,10
+5class,KNN,real_only,KTAS 5,KTAS 1,0
+5class,KNN,real_only,KTAS 5,KTAS 2,6
+5class,KNN,real_only,KTAS 5,KTAS 3,23
+5class,KNN,real_only,KTAS 5,KTAS 4,44
+5class,KNN,real_only,KTAS 5,KTAS 5,2
+5class,Random Forest (RF),real_only,KTAS 1,KTAS 1,18
+5class,Random Forest (RF),real_only,KTAS 1,KTAS 2,6
+5class,Random Forest (RF),real_only,KTAS 1,KTAS 3,2
+5class,Random Forest (RF),real_only,KTAS 1,KTAS 4,0
+5class,Random Forest (RF),real_only,KTAS 1,KTAS 5,0
+5class,Random Forest (RF),real_only,KTAS 2,KTAS 1,5
+5class,Random Forest (RF),real_only,KTAS 2,KTAS 2,103
+5class,Random Forest (RF),real_only,KTAS 2,KTAS 3,67
+5class,Random Forest (RF),real_only,KTAS 2,KTAS 4,35
+5class,Random Forest (RF),real_only,KTAS 2,KTAS 5,10
+5class,Random Forest (RF),real_only,KTAS 3,KTAS 1,2
+5class,Random Forest (RF),real_only,KTAS 3,KTAS 2,90
+5class,Random Forest (RF),real_only,KTAS 3,KTAS 3,294
+5class,Random Forest (RF),real_only,KTAS 3,KTAS 4,61
+5class,Random Forest (RF),real_only,KTAS 3,KTAS 5,40
+5class,Random Forest (RF),real_only,KTAS 4,KTAS 1,0
+5class,Random Forest (RF),real_only,KTAS 4,KTAS 2,30
+5class,Random Forest (RF),real_only,KTAS 4,KTAS 3,104
+5class,Random Forest (RF),real_only,KTAS 4,KTAS 4,274
+5class,Random Forest (RF),real_only,KTAS 4,KTAS 5,51
+5class,Random Forest (RF),real_only,KTAS 5,KTAS 1,0
+5class,Random Forest (RF),real_only,KTAS 5,KTAS 2,4
+5class,Random Forest (RF),real_only,KTAS 5,KTAS 3,23
+5class,Random Forest (RF),real_only,KTAS 5,KTAS 4,26
+5class,Random Forest (RF),real_only,KTAS 5,KTAS 5,22
+3class,Gradient Boosting (GB),real_only,Critical,Critical,132
+3class,Gradient Boosting (GB),real_only,Critical,Urgent,76
+3class,Gradient Boosting (GB),real_only,Critical,Stable,38
+3class,Gradient Boosting (GB),real_only,Urgent,Critical,77
+3class,Gradient Boosting (GB),real_only,Urgent,Urgent,323
+3class,Gradient Boosting (GB),real_only,Urgent,Stable,87
+3class,Gradient Boosting (GB),real_only,Stable,Critical,43
+3class,Gradient Boosting (GB),real_only,Stable,Urgent,141
+3class,Gradient Boosting (GB),real_only,Stable,Stable,350
+3class,XGBoost,real_only,Critical,Critical,101
+3class,XGBoost,real_only,Critical,Urgent,94
+3class,XGBoost,real_only,Critical,Stable,51
+3class,XGBoost,real_only,Urgent,Critical,35
+3class,XGBoost,real_only,Urgent,Urgent,339
+3class,XGBoost,real_only,Urgent,Stable,113
+3class,XGBoost,real_only,Stable,Critical,20
+3class,XGBoost,real_only,Stable,Urgent,148
+3class,XGBoost,real_only,Stable,Stable,366
+3class,KNN,real_only,Critical,Critical,67
+3class,KNN,real_only,Critical,Urgent,108
+3class,KNN,real_only,Critical,Stable,71
+3class,KNN,real_only,Urgent,Critical,38
+3class,KNN,real_only,Urgent,Urgent,307
+3class,KNN,real_only,Urgent,Stable,142
+3class,KNN,real_only,Stable,Critical,23
+3class,KNN,real_only,Stable,Urgent,127
+3class,KNN,real_only,Stable,Stable,384
+3class,Random Forest (RF),real_only,Critical,Critical,133
+3class,Random Forest (RF),real_only,Critical,Urgent,70
+3class,Random Forest (RF),real_only,Critical,Stable,43
+3class,Random Forest (RF),real_only,Urgent,Critical,91
+3class,Random Forest (RF),real_only,Urgent,Urgent,315
+3class,Random Forest (RF),real_only,Urgent,Stable,81
+3class,Random Forest (RF),real_only,Stable,Critical,44
+3class,Random Forest (RF),real_only,Stable,Urgent,131
+3class,Random Forest (RF),real_only,Stable,Stable,359
+3class,NEWS2,rule_based,Critical,Critical,25
+3class,NEWS2,rule_based,Critical,Urgent,69
+3class,NEWS2,rule_based,Critical,Stable,152
+3class,NEWS2,rule_based,Urgent,Critical,10
+3class,NEWS2,rule_based,Urgent,Urgent,89
+3class,NEWS2,rule_based,Urgent,Stable,388
+3class,NEWS2,rule_based,Stable,Critical,0
+3class,NEWS2,rule_based,Stable,Urgent,45
+3class,NEWS2,rule_based,Stable,Stable,489

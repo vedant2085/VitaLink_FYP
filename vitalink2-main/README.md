@@ -2,7 +2,7 @@
 
 **Team 12 · CSE, NIT Silchar · Supervisor: Dr. Moirangthem Biken Singh**
 
-> **Disclaimer:** This system is a research simulation, **not a medical device**, and makes **no clinical claims**. All hospital capacities, vitals series, and clinical mappings are synthetic and/or simplified modelling assumptions.
+> **Disclaimer:** This system is a research simulation, **not a medical device**, and makes **no clinical claims**. The default configuration uses synthetic vitals. The Bengaluru demo may explicitly sample KTAS-derived triage vitals with documented assumptions. MIMIC-IV-ED is **not evaluated or used**.
 
 ## Research Question
 
@@ -66,7 +66,37 @@ Run all commands from the repository root (config and scenario paths are relativ
 
 ## Methodology Notes
 
+- **MIMIC-IV-ED — not evaluated:** MIMIC-IV-ED is not used in the Bengaluru demo. No MIMIC model,
+  evaluation, or result is claimed. The optional pipeline code remains for possible future work.
+- **KTAS real-vitals evidence:** use
+  `python scripts/evaluate_ktas_classifiers.py --feature-set ambulance_available` for the
+  monitor-available comparison (age/sex when present plus six vitals). The simulator can use
+  `vitals.source: ktas` with `data/raw/ktas_ed_triage.csv`; its sampler maps KTAS 1–2 to CRITICAL,
+  3 to MODERATE, and 4–5 to STABLE (ASSUMPTION, VERIFY). KTAS has one triage reading per patient;
+  the demo repeats that reading into six samples with small seeded noise. This is not an observed
+  time series. The simulator's classifier remains synthetic-trained.
+- **Bengaluru hospital scope:** the dashboard and experiment runner default to
+  `hospital_scope=all_with_assumptions`, retaining unverified OSM candidates with explicit
+  fallback assumptions. Every dashboard/run label reports the verified count out of the
+  full inventory. `--hospital-scope verified_only` filters to verified hospitals and fails
+  unless at least five are verified. No hospital is marked verified automatically.
+- The Bengaluru overlay explicitly selects KTAS-derived vitals; the global default remains
+  synthetic. The simulation classifier remains synthetic-trained and is not the KTAS model.
+  **KTAS vitals feed the simulation; the KTAS classifier is evaluated separately.**
+- **City experiments:** `python -m src.metrics.experiments --seeds 30 --city bengaluru
+  --hospital-scope all_with_assumptions` writes to `results/bengaluru/`; Silchar is out
+  of scope for the presentation demo.
+- **Routing benchmark:** `python scripts/benchmark_routing.py --city bengaluru --pairs 100`
+  compares exact route calls with cached estimates, reporting precomputation cost, query speedup,
+  amortized speedup, and time error. The fast estimate is used only when there are no active
+  closures or disruptions; modified roads use exact routing.
+- **Candidate and incident controls:** optional `protocol.max_candidates` limits the nearest
+  eligible hospitals consistently across broadcast, baselines, fallback, and P2. Incident
+  locations default to the historical seeded uniform sampler; `road_class` and `density` modes
+  are optional and require verified local inputs as applicable.
 - **Road network:** `RoadRoutingService` loads `data/cached/silchar_drive.graphml` if it exists; otherwise it uses a synthetic 12x12 grid (750 m spacing) around Silchar. Nothing in this repo downloads the OSM graph automatically; see `data/README.md` to create the cache. CI always uses the synthetic grid.
+- **Hospital inputs:** `config/default.yaml` continues to use its original four inline synthetic hospitals. A config may instead set `hospitals_file` to a hospital CSV; inline `hospitals` and `hospitals_file` cannot be used together. Tier templates are in `config/tiers.yaml`; their capacity and timing values are `ASSUMPTION, VERIFY`, not sourced clinical facts. Explicit `UNKNOWN` tiers use T3 template defaults for simulation only, while retaining the `UNKNOWN` and unverified labels. Optional `hospital_overrides_file` entries must include a source for every override. See `data/README.md` for the CSV schema.
+- **City data:** `config/cities/bengaluru.yaml` is the only city overlay and selects the OSM Bengaluru administrative boundary for the showcase. Run `python scripts/fetch_city.py --place "Bengaluru, India" --name bengaluru` to create its local graph and OSM hospital inventory; the fetch is manual and not part of CI. OSM place bounds and coverage are documented in `data/README.md`.
 - **Time to treatment (TTT):** measured from the moment the patient is loaded into the ambulance to treatment start. Dispatch, travel-to-scene and scene time are excluded, and patients still unserved at the end of a run are not included in TTT statistics.
 - **Paired seeds:** for a given seed all strategies share the same incident stream, and each hospital's background load uses its own stream that is independent of the strategy (`HospitalAgent.rng`); strategy-dependent draws (response delays, reliability checks, length of stay of ambulance patients) use `HospitalAgent.protocol_rng`.
 - **Conservative severity rule (P4):** the classifier's raw prediction and confidence are stored on the patient; the low-confidence one-level escalation is applied once, in `DecisionModule.effective_severity`.

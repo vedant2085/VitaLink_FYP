@@ -165,6 +165,7 @@ class DecisionModule:
                 self.routing,
                 now,
                 excluded_hospital_ids=excluded_hospital_ids,
+                max_candidates=self.cfg.max_candidates,
             )
             if nearest_hosp is not None and not math.isinf(nearest_tt):
                 cap_s = nearest_tt + self.cfg.stable_extra_distance_cap_s
@@ -187,6 +188,7 @@ class DecisionModule:
                 self.routing,
                 now,
                 excluded_hospital_ids=excluded_hospital_ids,
+                max_candidates=self.cfg.max_candidates,
             )
             if (
                 nearest_hosp is not None

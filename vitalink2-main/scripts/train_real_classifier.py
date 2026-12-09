@@ -54,7 +54,7 @@ VITAL_ALIASES = {
     "respiratory_rate": ("rr", "respiratoryrate", "resprate"),
     "temperature_c": ("bt", "temperature", "bodytemperature", "temp"),
 }
-LABEL_ALIASES = ("ktasexpert", "ktasrn", "ktaslevel", "ktas")
+LABEL_ALIASES = ("ktasexpert",)
 
 # physiologically plausible ranges; anything outside is treated as missing
 PLAUSIBLE = {
@@ -139,6 +139,8 @@ def build_frame(raw: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray, pd.Series]
     df = pd.DataFrame(data)
 
     label_col = pick(LABEL_ALIASES)
+    if label_col is None:
+        raise ValueError("KTAS training requires the ground-truth KTAS_expert target column")
     print(f"Label column: {label_col}")
     ktas = pd.to_numeric(raw[label_col].astype(str), errors="coerce")
     keep = ktas.between(1, 5)

@@ -10,6 +10,9 @@ osmnx>=1.9.0
 networkx>=3.2
 pandas>=2.2.0
 scikit-learn>=1.4.0
+joblib>=1.2.0
+lightgbm>=4.0.0
+xgboost>=2.0.0
 
 # Plotting & dashboard (Steps 9, 11)
 matplotlib>=3.8.0

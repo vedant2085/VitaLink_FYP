@@ -202,6 +202,46 @@ def test_protocol_bus_broadcast_confirm_release_and_late_c4() -> None:
     collector.close()
 
 
+def test_protocol_bus_candidate_cap_logs_eligible_and_selected_counts() -> None:
+    cfg, env, collector, routing, hospitals, rm = _make_setup(seed=77)
+    cfg.protocol.max_candidates = 1
+    bus = ProtocolBus(
+        env,
+        routing,
+        hospitals,
+        rm,
+        cfg.protocol,
+        collector,
+        np.random.default_rng(77),
+    )
+    request = RequestMessage(
+        request_id="req-capped",
+        ambulance_id="AMB-77",
+        timestamp=0.0,
+        location=hospitals["H1"].location,
+        severity=Severity.CRITICAL,
+        condition_class=ConditionClass.CARDIAC,
+        required_resources=[
+            ResourceType.CATH_LAB,
+            ResourceType.ICU_BED,
+            ResourceType.CARDIOLOGIST_ON_CALL,
+        ],
+        confidence=0.9,
+        response_deadline=30.0,
+    )
+
+    def run_request():
+        yield from bus.broadcast_request(request)
+
+    env.process(run_request())
+    env.run(until=35.0)
+    event = collector.fetch_events("REQUEST_BROADCAST")[0]
+    assert event["payload"]["candidate_count"] == 1
+    assert event["payload"]["eligible_candidate_count"] >= 1
+    assert len(event["payload"]["candidates"]) == 1
+    collector.close()
+
+
 def test_hospital_diversion_revokes_holds_r6() -> None:
     _, env, collector, _, hospitals, rm = _make_setup()
     r = rm.hold("H1", [ResourceType.ICU_BED], ttl=600.0, request_id="req-div", ambulance_id="AMB-03")

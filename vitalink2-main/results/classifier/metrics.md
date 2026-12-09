@@ -1,0 +1,4 @@
+model  macro_f1 macro_f1_ci95  critical_recall critical_recall_ci95  moderate_recall  stable_recall  accuracy  critical_recall_with_conservative_rule  share_escalated_by_rule
+NEWS2     0.354   0.329-0.381            0.102          0.063-0.141            0.183          0.916     0.476                                   0.102                    0.000
+   RF     0.454   0.424-0.483            0.476          0.409-0.532            0.376          0.532     0.461                                   0.695                    0.600
+   GB     0.483   0.452-0.509            0.508          0.438-0.566            0.384          0.582     0.492                                   0.687                    0.575

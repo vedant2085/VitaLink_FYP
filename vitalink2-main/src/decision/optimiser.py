@@ -13,7 +13,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linear_sum_assignment, milp
 
 from src.agents.hospital import HospitalAgent
-from src.decision.baselines import select_b0_nearest
+from src.decision.baselines import limit_hospital_candidates, select_b0_nearest
 from src.decision.scoring import DecisionModule
 from src.protocol.messages import (
     HospitalStatus,
@@ -29,6 +29,27 @@ from src.sim.routing import RoadRoutingService
 from src.sim.scenario import ProtocolConfig
 
 _UNASSIGNED_PENALTY = 1_000_000.0
+
+
+def _eligible_hospital_candidates(
+    demand: OptimiserDemand,
+    hospitals: dict[str, HospitalAgent],
+    routing: RoadRoutingService,
+    now: float,
+    max_candidates: int | None,
+) -> tuple[set[str], int]:
+    candidates: list[tuple[HospitalAgent, float]] = []
+    for hospital_id in sorted(hospitals):
+        if hospital_id in demand.excluded_hospital_ids:
+            continue
+        hospital = hospitals[hospital_id]
+        if not hospital.can_treat_now(demand.patient.required_resources):
+            continue
+        travel_time = routing.travel_time(demand.origin, hospital.location, now)
+        if not math.isinf(travel_time):
+            candidates.append((hospital, travel_time))
+    selected = limit_hospital_candidates(candidates, max_candidates)
+    return {hospital.id for hospital, _ in selected}, len(candidates)
 
 
 @dataclass(frozen=True)
@@ -96,10 +117,18 @@ def hungarian_assign(
             routing,
             now,
             excluded_hospital_ids=set(dem.excluded_hospital_ids),
+            max_candidates=decision_module.cfg.max_candidates,
+        )
+        eligible_hospital_ids, _ = _eligible_hospital_candidates(
+            dem,
+            hospitals,
+            routing,
+            now,
+            decision_module.cfg.max_candidates,
         )
 
         for j, (hid, _) in enumerate(slots):
-            if hid in dem.excluded_hospital_ids:
+            if hid not in eligible_hospital_ids:
                 continue
             hosp = hospitals[hid]
             if not hosp.can_treat_now(dem.patient.required_resources):
@@ -180,12 +209,20 @@ def milp_assign(
             routing,
             now,
             excluded_hospital_ids=set(dem.excluded_hospital_ids),
+            max_candidates=decision_module.cfg.max_candidates,
+        )
+        eligible_hospital_ids, _ = _eligible_hospital_candidates(
+            dem,
+            hospitals,
+            routing,
+            now,
+            decision_module.cfg.max_candidates,
         )
 
         for h_idx, hid in enumerate(sorted_hids):
             v_idx = i * n_hosp + h_idx
             hosp = hospitals[hid]
-            if hid in dem.excluded_hospital_ids or not hosp.can_treat_now(dem.patient.required_resources):
+            if hid not in eligible_hospital_ids:
                 ub[v_idx] = 0.0
                 c_vec[v_idx] = 0.0
                 continue
@@ -276,6 +313,17 @@ class MultiAmbulanceOptimiser:
         self.decision_module = decision_module
         self.cfg = protocol_cfg
         self.method = method
+
+    def candidate_counts(self, demand: OptimiserDemand, now: float) -> tuple[int, int]:
+        """Return (eligible, selected) P2 hospital candidate counts for one demand."""
+        selected_ids, eligible_count = _eligible_hospital_candidates(
+            demand,
+            self.hospitals,
+            self.routing,
+            now,
+            self.cfg.max_candidates,
+        )
+        return eligible_count, len(selected_ids)
 
     def assign_batch(
         self,

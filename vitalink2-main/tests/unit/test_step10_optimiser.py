@@ -97,6 +97,16 @@ def test_hungarian_and_milp_avoid_conflicts() -> None:
 
     opt = MultiAmbulanceOptimiser(hospitals, routing, dm, cfg.protocol, method="milp")
     assert opt.assign_batch(demands, 0.0) == assign_m
+
+    cfg.protocol.max_candidates = 1
+    capped_assignment = milp_assign(demands, hospitals, routing, dm, 0.0)
+    selected_ids = {
+        assignment
+        for assignment in capped_assignment.values()
+        if assignment in hospitals
+    }
+    assert selected_ids <= {"H_A"}
+    assert len(selected_ids) == 1
     collector.close()
 
 
@@ -110,6 +120,15 @@ def test_step10_p2_vs_p1_high_load_simulation() -> None:
         eng.run()
         for res in eng.reservation_manager.all_reservations():
             assert res.state in TERMINAL_RESERVATION_STATES
+        if strat == "P2":
+            batches = c.fetch_events("OPTIMISER_BATCH_ASSIGNED")
+            assert batches
+            counts = batches[0]["payload"]["candidate_counts"]
+            assert counts
+            assert all(
+                item["candidate_count"] <= item["eligible_candidate_count"]
+                for item in counts.values()
+            )
         metrics_by_strat[strat] = compute_metrics(c, hospital_ids=[h.id for h in cfg.hospitals])
         c.close()
 

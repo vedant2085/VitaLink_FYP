@@ -7,7 +7,9 @@ incident arrivals, ambulance dispatch, and per-event invariant checking.
 
 from __future__ import annotations
 
+import logging
 import math
+from collections.abc import Callable
 from collections import deque
 from dataclasses import dataclass
 
@@ -21,6 +23,8 @@ from src.decision.optimiser import MultiAmbulanceOptimiser, OptimiserDemand
 from src.decision.scoring import DecisionModule
 from src.metrics.collector import MetricsCollector
 from src.ml.classifier import CriticalityClassifier
+from src.ml.ktas import KtasVitalsSampler
+from src.ml.mimic import MimicCriticalityClassifier, MimicVitalsSampler
 from src.ml.vitals_gen import generate_vitals_window
 from src.protocol.bus import ProtocolBus
 from src.protocol.messages import (
@@ -38,6 +42,7 @@ from src.sim.routing import RoadRoutingService
 from src.sim.scenario import VitaLinkConfig, make_rng_streams
 
 AGE_BANDS: tuple[str, ...] = ("18-34", "35-49", "50-64", "65-79", "80+")
+logger = logging.getLogger(__name__)
 
 # ASSUMPTION: condition-conditioned true severity priors for synthetic incidents
 CONDITION_SEVERITY_PROBS: dict[ConditionClass, tuple[float, float, float]] = {
@@ -85,7 +90,30 @@ class SimulationEngine:
             ["incidents", "traffic", "ambulances", "hospitals", "vitals", "comms"],
         )
         self.routing = routing or RoadRoutingService(config.region, config.traffic)
-        self.classifier = CriticalityClassifier(model_type="rf", seed=config.seed)
+        self.routing.configure_incident_weights(
+            config.incidents.location_weighting,
+            config.incidents.node_weights_file,
+        )
+        if config.vitals.source == "mimic_holdout":
+            self.classifier = MimicCriticalityClassifier(config.vitals.classifier_path)
+            self.vitals_sampler = MimicVitalsSampler.from_artifact(
+                config.vitals.mimic_data_dir,
+                config.vitals.classifier_path,
+            )
+        elif config.vitals.source == "ktas":
+            logger.warning(
+                "Using KTAS-derived triage vitals with the existing synthetic-trained "
+                "simulation classifier; this is a research simulation, not model validation."
+            )
+            self.classifier = CriticalityClassifier(model_type="rf", seed=config.seed)
+            self.vitals_sampler = KtasVitalsSampler.from_csv(config.vitals.ktas_data_path)
+        else:
+            logger.warning(
+                "Using explicitly configured synthetic vitals and synthetic-trained classifier; "
+                "this is not a real-data model run."
+            )
+            self.classifier = CriticalityClassifier(model_type="rf", seed=config.seed)
+            self.vitals_sampler = None
 
         # Build hospitals deterministically in sorted spec order
         self.hospitals: list[HospitalAgent] = []
@@ -223,12 +251,20 @@ class SimulationEngine:
             for amb, pat, excl, _ in batch
         ]
         assignments = self.optimiser.assign_batch(demands, now)
+        candidate_counts = {}
+        for demand in demands:
+            eligible, selected = self.optimiser.candidate_counts(demand, now)
+            candidate_counts[demand.ambulance_id] = {
+                "eligible_candidate_count": eligible,
+                "candidate_count": selected,
+            }
         self.metrics.log(
             "OPTIMISER_BATCH_ASSIGNED",
             entity_type="optimiser",
             entity_id=f"batch-{int(now)}",
             batch_size=len(batch),
             assignments={k: (v.value if hasattr(v, "value") else v) for k, v in assignments.items()},
+            candidate_counts=candidate_counts,
         )
 
         for amb, pat, excl, ev in batch:
@@ -254,6 +290,7 @@ class SimulationEngine:
                 self.routing,
                 now,
                 excluded_hospital_ids=excl,
+                max_candidates=self.config.protocol.max_candidates,
             )
             ev.succeed((fb_hosp, None, "FALLBACK_NEAREST", fb_tt))
 
@@ -286,13 +323,25 @@ class SimulationEngine:
         vitals_rng = self.rngs["vitals"]
         cond, sev = self._sample_condition_and_severity()
         age_band = AGE_BANDS[int(rng.integers(0, len(AGE_BANDS)))]
-        vitals = generate_vitals_window(
-            sev,
-            cond,
-            vitals_rng,
-            start_time=float(self.env.now),
-            num_samples=6,
-        )
+        if self.config.vitals.source == "ktas":
+            vitals = self.vitals_sampler.sample(
+                sev,
+                vitals_rng,
+                start_time=float(self.env.now),
+            )
+        elif self.vitals_sampler is None:
+            vitals = generate_vitals_window(
+                sev,
+                cond,
+                vitals_rng,
+                start_time=float(self.env.now),
+                num_samples=6,
+            )
+        else:
+            vitals = self.vitals_sampler.sample(
+                vitals_rng,
+                start_time=float(self.env.now),
+            )
         # Store the RAW classifier output. The conservative low-confidence escalation (P4) is
         # applied exactly once, in DecisionModule.effective_severity; applying it here as well
         # escalated low-confidence patients by two levels (e.g. STABLE -> CRITICAL).
@@ -349,7 +398,7 @@ class SimulationEngine:
                 break
             self._incident_counter += 1
             seq = self._incident_counter
-            loc = self.routing.sample_node_location(rng)
+            loc = self.routing.sample_incident_location(rng)
             patient = self._build_patient(seq)
             incident = IncidentRecord(
                 incident_id=f"INC-{seq:05d}",
@@ -394,8 +443,8 @@ class SimulationEngine:
                         end_time=round(disruption.end_time, 2),
                     )
 
-    def run(self) -> None:
-        """Execute the SimPy simulation until config.simulation.duration_s."""
+    def run(self, progress_callback: Callable[[float], None] | None = None) -> None:
+        """Execute the simulation, optionally reporting each completed simulated hour."""
         self.metrics.log(
             "SIMULATION_STARTED",
             entity_type="simulation",
@@ -411,7 +460,24 @@ class SimulationEngine:
         self.env.process(self._incident_arrival_loop())
         self.env.process(self._traffic_disruption_loop())
 
-        self.env.run(until=self.config.simulation.duration_s)
+        duration_s = self.config.simulation.duration_s
+        if progress_callback is None:
+            self.env.run(until=duration_s)
+        else:
+            next_report_s = 3600.0
+
+            def report_through(sim_time_s: float) -> None:
+                nonlocal next_report_s
+                while next_report_s <= sim_time_s and next_report_s <= duration_s:
+                    progress_callback(next_report_s / 3600.0)
+                    next_report_s += 3600.0
+
+            while self.env.peek() < duration_s:
+                self.env.step()
+                report_through(float(self.env.now))
+            self.env.run(until=duration_s)
+            report_through(min(duration_s, float(self.env.now)))
+
         self.reservation_manager.finalize_all_active()
         self.verify_invariants()
         self.metrics.log(

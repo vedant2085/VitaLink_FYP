@@ -1,0 +1,14 @@
+# OSM Nominatim Bengaluru boundary, relation 7902476; hospital inventory is
+# filtered to the documented central Bengaluru bbox in data/README.md.
+region:
+  name: "Bengaluru, Karnataka, India"
+  osm_place: "Bengaluru, India"
+  graph_cache_path: "data/cached/bengaluru_drive.graphml"
+  default_speed_kmh: 30.0 # ASSUMPTION, VERIFY
+
+hospitals_file: "data/processed/hospitals_bengaluru_core.csv"
+hospital_overrides_file: "data/processed/hospital_overrides_bengaluru.yaml"
+hospitals: null
+hospital_scope: "all_with_assumptions"
+vitals:
+  source: "ktas"

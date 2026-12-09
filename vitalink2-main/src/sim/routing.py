@@ -13,6 +13,7 @@ from typing import Protocol
 
 import networkx as nx
 import numpy as np
+from scipy.spatial import cKDTree
 
 from src.protocol.messages import HospitalEntity, Location
 from src.sim.scenario import RegionConfig, TrafficConfig
@@ -136,6 +137,22 @@ class RoadRoutingService:
         self._node_ids = sorted(self.graph.nodes)
         self._node_lats = np.array([float(self.graph.nodes[n]["y"]) for n in self._node_ids])
         self._node_lons = np.array([float(self.graph.nodes[n]["x"]) for n in self._node_ids])
+        self._nearest_tree: cKDTree | None = None
+        if self._node_ids:
+            lat_radians = np.radians(self._node_lats)
+            lon_radians = np.radians(self._node_lons)
+            unit_sphere = np.column_stack(
+                (
+                    np.cos(lat_radians) * np.cos(lon_radians),
+                    np.cos(lat_radians) * np.sin(lon_radians),
+                    np.sin(lat_radians),
+                )
+            )
+            self._nearest_tree = cKDTree(unit_sphere)
+        self._nearest_node_cache: dict[tuple[float, float], int] = {}
+        self._reverse_graph = self.graph.reverse(copy=True)
+        self._destination_time_tables: dict[int, dict[int, float]] = {}
+        self._incident_weights: np.ndarray | None = None
 
     def _load_or_build_graph(
         self,
@@ -206,13 +223,50 @@ class RoadRoutingService:
         """Snap a Location to the nearest graph node id deterministically."""
         if loc.node_id is not None and loc.node_id in self.graph:
             return loc.node_id
-        dlat = np.radians(self._node_lats - loc.lat)
-        dlon = np.radians(self._node_lons - loc.lon)
-        lat1 = math.radians(loc.lat)
-        lat2 = np.radians(self._node_lats)
-        a = np.sin(dlat / 2.0) ** 2 + math.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0) ** 2
-        idx = int(np.argmin(a))
-        return int(self._node_ids[idx])
+        if self._nearest_tree is None:
+            raise ValueError("Cannot snap a location: road graph has no nodes")
+        key = (loc.lat, loc.lon)
+        cached = self._nearest_node_cache.get(key)
+        if cached is not None:
+            return cached
+
+        lat_radians = math.radians(loc.lat)
+        lon_radians = math.radians(loc.lon)
+        point = np.array(
+            [
+                math.cos(lat_radians) * math.cos(lon_radians),
+                math.cos(lat_radians) * math.sin(lon_radians),
+                math.sin(lat_radians),
+            ]
+        )
+        chord_distance, idx = self._nearest_tree.query(point, k=1)
+        tied_indices = self._nearest_tree.query_ball_point(point, float(chord_distance) + 1e-12)
+        nearest_idx = min(
+            tied_indices,
+            key=lambda candidate: (
+                haversine_m(
+                    loc.lat,
+                    loc.lon,
+                    float(self._node_lats[candidate]),
+                    float(self._node_lons[candidate]),
+                ),
+                self._node_ids[candidate],
+            ),
+        ) if tied_indices else int(idx)
+        node_id = int(self._node_ids[nearest_idx])
+        self._nearest_node_cache[key] = node_id
+        return node_id
+
+    def precompute_destination(self, node_id: int) -> None:
+        """Cache base travel times from every reachable node to a destination node."""
+        if node_id not in self.graph:
+            raise ValueError(f"Destination node {node_id} is not in the road graph")
+        if node_id not in self._destination_time_tables:
+            self._destination_time_tables[node_id] = nx.single_source_dijkstra_path_length(
+                self._reverse_graph,
+                node_id,
+                weight="base_travel_time_s",
+            )
 
     def node_location(self, node_id: int) -> Location:
         data = self.graph.nodes[node_id]
@@ -220,13 +274,92 @@ class RoadRoutingService:
 
     def snap_hospital(self, hospital: HospitalEntity) -> HospitalEntity:
         """Assign the nearest graph node_id to a HospitalEntity."""
+        if not self._node_ids:
+            raise ValueError(
+                f"Hospital {hospital.name!r} cannot be snapped: road graph has no nodes"
+            )
         nid = self.nearest_node(Location(lat=hospital.lat, lon=hospital.lon, node_id=hospital.node_id))
         hospital.node_id = nid
+        self.precompute_destination(nid)
         return hospital
 
     def sample_node_location(self, rng: np.random.Generator) -> Location:
         """Sample a deterministic road-graph node Location for an incident."""
         idx = int(rng.integers(0, len(self._node_ids)))
+        return self.node_location(self._node_ids[idx])
+
+    def configure_incident_weights(
+        self,
+        weighting: str,
+        node_weights_file: str | Path | None = None,
+    ) -> None:
+        """Set optional seeded incident-location weights; uniform keeps the historical RNG path."""
+        if weighting == "uniform":
+            self._incident_weights = None
+            return
+        if weighting == "road_class":
+            road_weights = {
+                "motorway": 0.1,
+                "motorway_link": 0.1,
+                "trunk": 0.25,
+                "trunk_link": 0.25,
+            }
+            weights = np.ones(len(self._node_ids), dtype=float)
+            for idx, node_id in enumerate(self._node_ids):
+                adjacent: list[float] = []
+                for _, _, attrs in self.graph.edges(node_id, data=True):
+                    raw = attrs.get("highway")
+                    classes = raw if isinstance(raw, list) else [raw]
+                    classes = [str(value) for value in classes if value is not None]
+                    if classes:
+                        adjacent.append(min(road_weights.get(value, 1.0) for value in classes))
+                for _, _, attrs in self.graph.in_edges(node_id, data=True):
+                    raw = attrs.get("highway")
+                    classes = raw if isinstance(raw, list) else [raw]
+                    classes = [str(value) for value in classes if value is not None]
+                    if classes:
+                        adjacent.append(min(road_weights.get(value, 1.0) for value in classes))
+                if adjacent:
+                    weights[idx] = float(np.mean(adjacent))
+        elif weighting == "density":
+            if node_weights_file is None:
+                raise ValueError("node_weights_file is required for density incident weighting")
+            weights_by_node: dict[int, float] = {}
+            with Path(node_weights_file).open(newline="", encoding="utf-8") as csv_file:
+                import csv
+
+                reader = csv.DictReader(csv_file)
+                if reader.fieldnames is None or not {"node_id", "weight"}.issubset(reader.fieldnames):
+                    raise ValueError("Node weights CSV must contain node_id and weight columns")
+                for row in reader:
+                    node_id = int(row["node_id"])
+                    weight = float(row["weight"])
+                    if node_id in weights_by_node:
+                        raise ValueError(f"Duplicate node weight for graph node {node_id}")
+                    if not math.isfinite(weight) or weight <= 0.0:
+                        raise ValueError(f"Node weight for graph node {node_id} must be finite and positive")
+                    weights_by_node[node_id] = weight
+            missing = set(self._node_ids) - set(weights_by_node)
+            extra = set(weights_by_node) - set(self._node_ids)
+            if missing or extra:
+                raise ValueError(
+                    "Node weights must cover the road graph exactly "
+                    f"(missing={len(missing)}, unknown={len(extra)})"
+                )
+            weights = np.asarray([weights_by_node[node_id] for node_id in self._node_ids], dtype=float)
+        else:
+            raise ValueError(f"Unsupported incident location weighting: {weighting}")
+
+        total = float(weights.sum())
+        if not math.isfinite(total) or total <= 0.0:
+            raise ValueError("Incident location weights must have a positive finite sum")
+        self._incident_weights = weights / total
+
+    def sample_incident_location(self, rng: np.random.Generator) -> Location:
+        """Sample an incident node using the configured seeded weights."""
+        if self._incident_weights is None:
+            return self.sample_node_location(rng)
+        idx = int(rng.choice(len(self._node_ids), p=self._incident_weights))
         return self.node_location(self._node_ids[idx])
 
     def add_disruption(
@@ -329,6 +462,23 @@ class RoadRoutingService:
         return [int(n) for n in path], float(total_s)
 
     def travel_time(self, origin: Location, destination: Location, t: float) -> float:
-        """Return estimated travel time in simulated seconds at time t (Section 13)."""
+        """Estimate travel time, using per-destination Dijkstra tables when roads are unchanged.
+
+        The base-time table ignores active disruptions and closures, so those cases use exact
+        routing. The approximation applies a single time-of-day multiplier to the whole route.
+        """
+        orig_node = self.nearest_node(origin)
+        dest_node = self.nearest_node(destination)
+        has_active_disruption = any(
+            disruption.start_time <= t < disruption.end_time
+            for disruption in self._active_disruptions.values()
+        )
+        if (
+            dest_node in self._destination_time_tables
+            and not self._closed_edges
+            and not has_active_disruption
+        ):
+            base_time = self._destination_time_tables[dest_node].get(orig_node, math.inf)
+            return float(base_time * self.time_of_day_multiplier(t))
         _, seconds = self.route_and_time(origin, destination, t)
         return seconds

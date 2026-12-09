@@ -194,6 +194,7 @@ class AmbulanceAgent:
                 self.routing,
                 now,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
         if self.strategy == "B1":
             hosp, tt = select_b1_capable(
@@ -203,6 +204,7 @@ class AmbulanceAgent:
                 now,
                 patient.required_resources,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
             if hosp is not None:
                 return hosp, tt
@@ -212,6 +214,7 @@ class AmbulanceAgent:
                 self.routing,
                 now,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
         if self.strategy == "B2":
             hosp, tt = select_b2_live_available(
@@ -221,6 +224,7 @@ class AmbulanceAgent:
                 now,
                 patient.required_resources,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
             if hosp is not None:
                 return hosp, tt
@@ -232,6 +236,7 @@ class AmbulanceAgent:
                 now,
                 patient.required_resources,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
             if hosp is not None:
                 return hosp, tt
@@ -241,6 +246,7 @@ class AmbulanceAgent:
                 self.routing,
                 now,
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
             )
         raise ValueError(f"Unsupported baseline strategy: {self.strategy}")
 
@@ -328,6 +334,7 @@ class AmbulanceAgent:
                 self.routing,
                 float(self.env.now),
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates,
             )
             return ed_hosp, None, "EMERGENCY_NEAREST_ED", ed_tt
 
@@ -341,6 +348,7 @@ class AmbulanceAgent:
                 self.routing,
                 float(self.env.now),
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates,
             )
             return fb_hosp, None, "FALLBACK_NEAREST", fb_tt
 
@@ -368,6 +376,7 @@ class AmbulanceAgent:
                 self.routing,
                 float(self.env.now),
                 excluded_hospital_ids=excluded,
+                max_candidates=self.protocol_cfg.max_candidates,
             )
             return fb_hosp, None, "FALLBACK_NEAREST", fb_tt
 
@@ -515,6 +524,7 @@ class AmbulanceAgent:
                             self.hospitals,
                             self.routing,
                             float(self.env.now),
+                            max_candidates=self.protocol_cfg.max_candidates,
                         )
                         if ed_hosp is not None and not math.isinf(ed_tt):
                             self.entity.assigned_hospital = ed_hosp.id
@@ -828,7 +838,13 @@ class AmbulanceAgent:
         self._reset_to_idle()
 
     def _nearest_any_travel_time(self, origin: Location, now: float) -> float:
-        hosp, tt = select_b0_nearest(origin, self.hospitals, self.routing, now)
+        hosp, tt = select_b0_nearest(
+            origin,
+            self.hospitals,
+            self.routing,
+            now,
+            max_candidates=self.protocol_cfg.max_candidates if self.protocol_cfg else None,
+        )
         if hosp is None or math.isinf(tt):
             return 0.0
         return tt

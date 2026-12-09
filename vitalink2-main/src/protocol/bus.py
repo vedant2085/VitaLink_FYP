@@ -14,6 +14,7 @@ import numpy as np
 import simpy
 
 from src.agents.hospital import HospitalAgent
+from src.decision.baselines import limit_hospital_candidates
 from src.metrics.collector import MetricsCollector
 from src.protocol.messages import (
     ConfirmMessage,
@@ -83,6 +84,20 @@ class ProtocolBus:
         excluded_hospital_ids: set[str] | None = None,
     ) -> list[tuple[HospitalAgent, float]]:
         """Section 7 step 2: hospitals within radius_s with all capabilities and status != CLOSED."""
+        candidates, _ = self._filter_candidates_with_counts(
+            request,
+            radius_s=radius_s,
+            excluded_hospital_ids=excluded_hospital_ids,
+        )
+        return candidates
+
+    def _filter_candidates_with_counts(
+        self,
+        request: RequestMessage,
+        *,
+        radius_s: float | None = None,
+        excluded_hospital_ids: set[str] | None = None,
+    ) -> tuple[list[tuple[HospitalAgent, float]], int]:
         max_r = self.cfg.candidate_radius_s if radius_s is None else radius_s
         excluded = excluded_hospital_ids or set()
         needed = set(request.required_resources)
@@ -101,7 +116,11 @@ class ProtocolBus:
             if math.isinf(tt) or tt > max_r:
                 continue
             candidates.append((hosp, tt))
-        return candidates
+        eligible_count = len(candidates)
+        return (
+            limit_hospital_candidates(candidates, self.cfg.max_candidates),
+            eligible_count,
+        )
 
     def broadcast_request(
         self,
@@ -138,7 +157,7 @@ class ProtocolBus:
                 latency_s=0.0,
             )
 
-        candidates = self.filter_candidates(
+        candidates, eligible_candidate_count = self._filter_candidates_with_counts(
             request,
             radius_s=radius_s,
             excluded_hospital_ids=excluded_hospital_ids,
@@ -149,6 +168,7 @@ class ProtocolBus:
             entity_id=request.request_id,
             ambulance_id=request.ambulance_id,
             candidate_count=len(candidates),
+            eligible_candidate_count=eligible_candidate_count,
             candidates=[h.id for h, _ in candidates],
         )
 
